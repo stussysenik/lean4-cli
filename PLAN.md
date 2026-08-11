@@ -181,7 +181,43 @@ Infrastructure decided: esbuild bundles the TS CLI (Node's native `.js`→`.ts` 
 mapping doesn't apply; vitest 3.2.7 had config-discovery friction under Node 26).
 `npm run build` → `dist/cli.mjs`; `npm run lean <spec>` runs it.
 
-## 7. Open decisions (resolve during execution, not before)
+## 7. M1 result — proven (2026-08-11)
+
+`bash verify.sh` → **PASS=10 FAIL=0 / ALL GATES PASSED**. Installable,
+versioned, polished CLI with self-verifying specs.
+
+What shipped:
+- **Installable binary** — `bin` entry + esbuild shebang banner; `npm install -g`
+  gives you `lean4-cli`. `--version` resolves the installed package version.
+- **Polished display** — `render.ts` owns all human output; ✔/✔ markers, clean
+  certificate block, every refusal (sorry/kernel/file-not-found) routed through
+  the same layer so failures read as clearly as successes.
+- **Self-verifying specs** — `specs/m1/log-fold.lean` proves the CLI's *own*
+  audit-log fold invariant (`verified + rejected = length`); `specs/m1/
+  verdict-correct.lean` proves `VERIFIED ≠ REJECTED`. The tool verifies the
+  thing that verifies everything else.
+- **semantic-release** — `.releaserc.json` (conventional commits → version +
+  changelog + npm + GitHub), commitlint enforcement, GitHub Actions CI (verify
+  gate on PR) + release workflow (semantic-release on main). Dry-run confirms
+  the pipeline parses and computes a release; only real GH/NPM tokens remain.
+- **README** — the "why Lean4" story, the self-verification demo, honest
+  boundary, NOT-PROVEN discipline.
+
+Real bugs the gate caught during the build (evidence it works):
+1. The first fold proof used `simp` + `rw [ih]` — failed on Nat associativity
+   (the classic Lean gotcha) and again because `ih` wasn't simplified in
+   context. Fixed with `simp [...] at ih ⊢ <;> omega`. The gate does not grade
+   on effort.
+2. `verdict-correct` first used `decide`, which can't synthesize `Decidable`
+   for a custom inductive inequality; `intro h; cases h` closes it. The gate
+   refused the fake-proof attempt.
+
+Pre-existing strict-TS errors surfaced and fixed (verify.sh had never run
+`tsc`): unused `Refusal` import, union `.log` access without narrowing in tests,
+`noUncheckedIndexedAccess` argv indexing. Test runner switched to tsx (native
+Node can't map `.js`→`.ts` imports).
+
+## 8. Open decisions (resolve during execution, not before)
 
 1. **Lean4 version + toolchain** (`lean` toolchain via `elan`; `lake` for builds).
 2. **Extraction target for the slice** — Lean-native first (simplest), then C via `@[export]`.
