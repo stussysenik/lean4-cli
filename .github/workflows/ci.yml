@@ -1,0 +1,41 @@
+# CI — the honest gate on every push/PR. Build, lint, typecheck, unit tests,
+# and the cumulative Lean-spec gate must all pass before anything merges. A
+# green check here means the kernel has actually verdicted the specs, not that
+# the sentences exist.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Lean 4 (elan)
+        uses: leanprover/lean-action@v1
+        with:
+          test: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (oxlint) + typecheck (tsc --noEmit)
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Cumulative Lean-spec gate (verify.sh)
+        run: bash verify.sh

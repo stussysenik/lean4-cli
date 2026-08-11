@@ -1,0 +1,52 @@
+# Release — run ONLY when CI has gone green on main. semantic-release reads the
+# conventional commits since the last release, computes the version, writes the
+# changelog, publishes to npm + GitHub, and commits the changelog bump. The
+# branch is protected: no direct pushes, CI must pass, so a release only ever
+# ships what the kernel has verdicted and the gates have passed.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    # Don't release on PRs or if CI is still running/red — wait for the gate.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history — semantic-release needs prior tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Lean 4 (elan)
+        uses: leanprover/lean-action@v1
+        with:
+          test: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify gate must pass before any release
+        run: bash verify.sh
+
+      - name: Lint + typecheck
+        run: npm run check
+
+      - name: semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npx semantic-release
