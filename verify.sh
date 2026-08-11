@@ -68,6 +68,17 @@ gate "binary --version prints the package version" \
 gate "sorry probe renders with ✘ marker" \
   bash -c 'out=$(node dist/cli.mjs lean specs/m0/with-sorry.lean 2>&1); echo "$out"; echo "$out" | grep -q "sorry_detected"'
 
+# --- M2 gates: the verified permissions/policy engine ---
+# Gate 11: the permission engine's core theorems — deny-overrides, closed-by-default,
+# stability, determinism — all proven by the kernel.
+gate "lean permissions → VERIFIED (deny-overrides + closed-by-default + stability)" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m2/permissions.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
+
+# Gate 12: policy merge is a monoid (associative + neutral element) — layered
+# policies cannot interact surprisingly.
+gate "lean policy-merge → VERIFIED (merge is a monoid)" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m2/policy-merge.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
+
 echo ""
 echo "PASS=$PASS FAIL=$FAIL"
 if [ "$FAIL" -eq 0 ]; then

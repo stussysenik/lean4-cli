@@ -44,6 +44,38 @@ verdict is genuinely binary. **The kernel proved the integrity of the mechanism
 that proves your specs.** That's the difference between "we tested the auditor"
 and "the auditor is mathematically trustworthy."
 
+## The permissions-engine proof — where Lean4 earns its keep
+
+A fold invariant is a tidy demo. The real test is logic where a bug *hurts*: a
+permissions engine. A defect here is a security hole or a data leak — exactly the
+class of bug tests often miss and proofs cannot. The spec models
+subjects/resources/actions, allow/deny rules with deny-overrides resolution, and
+proves the properties that actually matter:
+
+```bash
+$ lean4-cli lean specs/m2/permissions.lean
+✔ VERIFIED  specs/m2/permissions.lean
+  certificate  VC:4150a448a7a7:VERIFIED:2026-08-11T02:46:03.924Z:all
+  goals        all closed · sorry-free
+```
+
+**What the kernel proved** (not tested — *proven*, for all cases):
+
+- **Deny overrides allow** — if any matching rule denies, the decision is `deny`,
+  no matter how many allows match. A misconfigured allow can *never* accidentally
+  override an explicit deny. This is the single most important property of a
+  secure policy engine, and it's a theorem, not a test assertion.
+- **Closed by default** — if no rule matches, the decision is `deny`. The
+  fail-closed guarantee, proven rather than assumed.
+- **Stability** — adding an irrelevant rule (one that doesn't match) can't change
+  a decision. Irrelevant rules are *truly* irrelevant.
+- **Determinism** — same policy + same request → same decision, always.
+
+A second spec proves **policy merge is a monoid** (associative + neutral
+element), so layered policies — team ∪ org ∪ resource rules — can't interact in
+surprising ways. This is the difference between "we tested the permissions" and
+"the permissions are mathematically guaranteed."
+
 When the gate says no, it tells you *exactly* why — no fake success:
 
 ```bash
