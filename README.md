@@ -1,0 +1,118 @@
+# lean4-cli
+
+A CLI where every spec is **verified-or-rejected by the Lean4 theorem
+probiserver** — deterministically, not "looked right." Same input, same
+verdict, always. No probabilistic guessing about whether a proof is real.
+
+The sharpest thing it does: **it proves its own audit logic correct.** The
+function that guarantees this tool's verdict history is trustworthy — that
+every verdict is counted exactly once, that `VERIFIED` and `REJECTED` can never
+collapse into each other — is modeled in Lean4 and proven by the kernel. The
+tool verifies the thing that verifies everything else.
+
+## Why Lean4 makes everything better
+
+Most developer tools give you *tests* — statistical evidence that code probably
+works on the cases you thought of. Lean4 gives you *proofs* — mathematical
+certainty that a property holds for **all** cases, checked by a kernel that has
+no interest in making you look good. The difference:
+
+| | Tests | Lean4 proofs |
+|---|---|---|
+| Coverage | The cases you wrote | All cases, always |
+| Verdict | "passed" (probabilistic) | `VERIFIED` / `REJECTED` (binary) |
+| Trust | hope + coverage % | the kernel is the judge |
+| Drift | silently go stale | the proof won't compile |
+
+That binary, deterministic verdict is what makes the *core* of a tool
+trustworthy — and every surface (adapters, generated apps, GUIs) inherits that
+guarantee as a projection. **This repo is the proof that the idea works.**
+
+## The self-verification moment
+
+```bash
+$ lean4-cli lean specs/m1/log-fold.lean
+✔ VERIFIED  specs/m1/log-fold.lean
+  certificate  VC:b7945a11cd28:VERIFIED:2026-08-11T02:14:51.045Z:all
+  goals        all closed · sorry-free
+```
+
+That spec models this CLI's own `ProcessLog` fold — the function that counts
+verdicts — and proves `verified + rejected = length`. The log cannot drop or
+double-count a verdict. A second spec proves `VERIFIED ≠ REJECTED`, so the
+verdict is genuinely binary. **The kernel proved the integrity of the mechanism
+that proves your specs.** That's the difference between "we tested the auditor"
+and "the auditor is mathematically trustworthy."
+
+When the gate says no, it tells you *exactly* why — no fake success:
+
+```bash
+$ lean4-cli lean specs/m0/with-sorry.lean
+✘ sorry_detected  specs/m0/with-sorry.lean
+  Strict check: found `sorry` in spec. Proofs must be complete.
+  → Remove `sorry` and supply a real proof, or the spec is not proven.
+```
+
+## Install
+
+```bash
+npm install -g lean4-cli     # requires Node >= 22 and a Lean 4 toolchain (elan)
+```
+
+## Use
+
+```bash
+lean4-cli lean <spec.lean>   # verify a Lean4 spec → VERIFIED or REJECTED + certificate
+lean4-cli status             # session log + what the gate does NOT prove (honest boundary)
+lean4-cli --version
+lean4-cli help
+```
+
+A spec is a pure function plus a real proof. The gate checks it Axle-style:
+**strict** (no `sorry`, `admit`, or `axiom` — refused before the kernel even
+runs), then hands it to the Lean kernel for the honest verdict. On success you
+get a verification certificate (`VC:<hash>:<verdict>:<timestamp>:<goals>`); on
+failure you get the exact unsolved goal. There is no override — the kernel is
+the judge.
+
+## Verified-or-rejected: the honest boundary
+
+Lean4 verifies **models** of logic, not TypeScript source. That's not a
+limitation we hide — it's the design:
+
+- **Inside the boundary** (the bounded pure core: grammar, event fold, verdict
+  logic, generative-step contracts): everything gets a Lean model + proof.
+  This is where determinism is real. The fold and verdict specs above live here.
+- **Outside the boundary** (adapters, IO, GUI): types + tests — the honest
+  answer for effects.
+
+We say "proven" only for what the Lean kernel verdicted. Everything else is
+"type-checked + tested." No claim without its evidence label.
+
+## Development
+
+```bash
+npm install          # deps
+npm run build        # bundle dist/cli.mjs (with shebang — directly executable)
+npm run check        # oxlint + tsc --noEmit (zero warnings/errors required)
+npm test             # unit tests (the cheap logic signal)
+bash verify.sh       # cumulative gate: the Lean specs + binary, ALL GATES PASSED
+```
+
+Every change is spec-first via OpenSpec (`openspec/changes/<name>/`) and
+released via semantic-release — conventional commits on push to main version the
+package, write the changelog, and publish. CI won't merge until the verify gate
+passes, so a release only ever ships what the kernel has verdicted.
+
+## The gate prints what it does NOT prove
+
+Honesty about scope is a feature. The `status` command prints the **NOT PROVEN**
+list — extraction, proof search, termination, foreign-source conformance — so
+you always know exactly where the guarantee stops. A gate that claims more than
+it checks is a defect; this one tells you the truth.
+
+---
+
+*The thesis, falsifiable: a bounded pure core + Lean4 specs makes the core of a
+tool deterministic (verified-or-rejected), and every surface inherits that
+guarantee. If that's wrong, the specs will refuse to prove it.*
