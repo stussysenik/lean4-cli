@@ -1,7 +1,7 @@
 // Boundary parser — the only place raw input becomes a typed Intent.
 // Downstream code never sees a raw string. Closed vocabulary of verbs.
 
-import { refusal, type Refusal } from './refusals.js';
+import { refusal } from './refusals.js';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 

@@ -5,23 +5,33 @@
 import { parseUtterance } from './intent.js';
 import { dispatchIntent, type Session } from './dispatch.js';
 import { DEFAULT_MODE, MODES } from './modes.js';
+import { getVersion } from './version.js';
 
-function parseArgs(argv: string[]): { mode: string; utterance: string } {
-  let mode = DEFAULT_MODE;
+function parseArgs(argv: string[]): { mode: string; utterance: string; version: boolean } {
+  let mode: string = DEFAULT_MODE;
+  let version = false;
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === undefined) continue; // noUncheckedIndexedAccess: length guarantees this never fires.
     if (a === '--mode') {
       mode = argv[++i] ?? DEFAULT_MODE;
+    } else if (a === '--version' || a === '-v') {
+      version = true;
     } else {
       rest.push(a);
     }
   }
-  return { mode, utterance: rest.join(' ') };
+  return { mode, utterance: rest.join(' '), version };
 }
 
 function main(argv: string[]): number {
-  const { mode: modeName, utterance } = parseArgs(argv);
+  const { mode: modeName, utterance, version } = parseArgs(argv);
+
+  if (version) {
+    console.log(`lean4-cli ${getVersion()}`);
+    return 0;
+  }
 
   if (!(modeName in MODES)) {
     console.error(`Unknown mode "${modeName}". Valid: ${Object.keys(MODES).join(', ')}.`);

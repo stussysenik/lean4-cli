@@ -3,18 +3,24 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { append, emptyLog, foldLog, isSeqTaken, refuseIfReplay } from './log.js';
+import { append, emptyLog, foldLog, isSeqTaken, refuseIfReplay, type AppendResult } from './log.js';
 import { parseUtterance } from './intent.js';
+
+// Narrow the discriminated union: append() always succeeds in these tests, and
+// the guard gives us AppendOk (with .log/.entry) instead of the union.
+function assertAppended(r: AppendResult): asserts r is Extract<AppendResult, { kind: 'appended' }> {
+  assert.equal(r.kind, 'appended');
+}
 
 test('append advances seq monotonically', () => {
   let log = emptyLog();
   const r1 = append(log, { specPath: 'a', specHash: 'h', verdict: 'VERIFIED', detail: '' });
-  assert.equal(r1.kind, 'appended');
+  assertAppended(r1);
   log = r1.log;
   assert.equal(r1.entry.seq, 1);
 
   const r2 = append(log, { specPath: 'b', specHash: 'h', verdict: 'REJECTED', detail: '' });
-  assert.equal(r2.kind, 'appended');
+  assertAppended(r2);
   log = r2.log;
   assert.equal(r2.entry.seq, 2);
 
@@ -26,6 +32,7 @@ test('append advances seq monotonically', () => {
 test('replaying an existing seq is refused (log_readonly)', () => {
   let log = emptyLog();
   const r = append(log, { specPath: 'a', specHash: 'h', verdict: 'VERIFIED', detail: '' });
+  assertAppended(r);
   log = r.log;
   assert.equal(isSeqTaken(log, 1), true);
   const refusal = refuseIfReplay(log, 1);

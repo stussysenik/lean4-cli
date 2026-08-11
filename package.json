@@ -3,14 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A Lean4-gated CLI harness for deterministic AI-assisted coding. Extends the Valoric visual-compiler platform.",
+  "description": "A Lean4-gated CLI harness for deterministic AI-assisted coding. Verifies specs with a binary verdict — and proves its own audit logic correct.",
+  "bin": {
+    "lean4-cli": "dist/cli.mjs"
+  },
+  "files": [
+    "dist/",
+    "specs/",
+    "README.md"
+  ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "lean": "node dist/cli.mjs",
-    "build": "esbuild ts/harness/cli.ts --bundle --platform=node --format=esm --outfile=dist/cli.mjs",
-    "test": "vitest run",
+    "build": "esbuild ts/harness/cli.ts --bundle --platform=node --format=esm --outfile=dist/cli.mjs --banner:js='#!/usr/bin/env node'",
+    "test": "tsx --test ts/harness/test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint ts",
     "check": "oxlint ts && tsc --noEmit",
@@ -20,6 +28,7 @@
     "@types/node": "^22.10.0",
     "esbuild": "^0.28.2",
     "oxlint": "^0.15.0",
+    "tsx": "^4.23.12",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
   }

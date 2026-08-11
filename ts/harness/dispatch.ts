@@ -6,6 +6,7 @@ import { type ModeProfile } from './modes.js';
 import { type ProcessLog, type Verdict, append } from './log.js';
 import { refusal, type Refusal } from './refusals.js';
 import { runLeanGate, formatCertificate, NOT_PROVEN, type GateSuccess } from './lean-gate.js';
+import { renderVerified, renderRefused } from './render.js';
 
 export interface Dispatched {
   readonly kind: 'dispatched';
@@ -21,7 +22,7 @@ export interface Session {
   log: ProcessLog;
 }
 
-export function dispatchIntent(session: Session, intent: Intent, mode: ModeProfile): DispatchResult {
+export function dispatchIntent(session: Session, intent: Intent, _mode: ModeProfile): DispatchResult {
   switch (intent.verb) {
     case 'lean':
       return dispatchLean(session, intent.args[0]!);
@@ -48,35 +49,39 @@ export function dispatchIntent(session: Session, intent: Intent, mode: ModeProfi
 
 function dispatchLean(session: Session, arg: string): DispatchResult {
   const resolved = resolveLeanTarget(arg);
-  if ('kind' in resolved) return resolved; // refusal
+  if ('kind' in resolved) {
+    // Domain refusal (file not found / not .lean) — render it, still exit 1.
+    const r = renderRefused(arg, resolved);
+    return { kind: 'dispatched', summary: r.lines.join('\n'), exitCode: 1, log: session.log };
+  }
 
   const result = runLeanGate(resolved.path);
-  if (result.kind !== 'ok') return result; // refusal (sorry_detected | lean_rejected | file_not_found)
+  if (result.kind !== 'ok') {
+    // Gate refusal (sorry_detected | lean_rejected) — render through the same
+    // display layer as success so every verdict reads alike. Exit 1.
+    const r = renderRefused(resolved.path, result);
+    return { kind: 'dispatched', summary: r.lines.join('\n'), exitCode: 1, log: session.log };
+  }
 
   const { verdict, certificate } = result as GateSuccess;
-  const exitCode = verdict.verdict === 'VERIFIED' ? 0 : 1;
-
-  const summary =
-    verdict.verdict === 'VERIFIED'
-      ? [`VERIFIED ${resolved.path}`, `  ${formatCertificate(certificate)}`].join('\n')
-      : [
-          `REJECTED ${resolved.path}`,
-          `  ${verdict.goal ?? verdict.diagnostics[0]?.message ?? ''}`,
-        ].join('\n');
+  const rendered = renderVerified(resolved.path, certificate);
+  const summary = rendered.lines.join('\n');
 
   const appendResult = append(session.log, {
     specPath: resolved.path,
     specHash: certificate.specHash,
     verdict: verdict.verdict as Verdict,
-    detail: verdict.verdict === 'VERIFIED' ? formatCertificate(certificate) : verdict.goal ?? '',
+    detail: formatCertificate(certificate),
   });
   // append() always succeeds (auto-advances seq); the only failure mode is a
   // replay, which append() cannot produce. Guard anyway for the type contract.
-  if (appendResult.kind !== 'appended') return appendResult;
+  if (appendResult.kind !== 'appended') {
+    const r = renderRefused(resolved.path, appendResult);
+    return { kind: 'dispatched', summary: r.lines.join('\n'), exitCode: 1, log: session.log };
+  }
 
   session.log = appendResult.log;
-  const out: Dispatched = { kind: 'dispatched', summary, exitCode, log: appendResult.log };
-  return out;
+  return { kind: 'dispatched', summary, exitCode: 0, log: appendResult.log };
 }
 
 function dispatchStatus(session: Session): DispatchResult {
