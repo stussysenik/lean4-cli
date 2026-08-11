@@ -217,7 +217,47 @@ Pre-existing strict-TS errors surfaced and fixed (verify.sh had never run
 `noUncheckedIndexedAccess` argv indexing. Test runner switched to tsx (native
 Node can't map `.js`→`.ts` imports).
 
-## 8. Open decisions (resolve during execution, not before)
+## 8. M2 result — proven (2026-08-11)
+
+`bash verify.sh` → **PASS=12 FAIL=0 / ALL GATES PASSED**. The
+permissions/policy engine makes Lean4's value visceral in a security-shaped
+domain where a bug *hurts*.
+
+What shipped:
+- **Verified permissions engine** (`specs/m2/permissions.lean`) — a Lean4 model of
+  subjects/resources/actions with allow/deny rules and deny-overrides
+  resolution, proving the properties that make a policy engine trustworthy:
+  - `deny_overrides_allow` — a matching deny rule always wins, no matter how
+    many allows match. A misconfigured allow can *never* shadow an explicit
+    deny. The single most important security property, proven not tested.
+  - `resolve_no_match_deny` + `closed_by_default_empty` — fail-closed: no
+    matching rule means `deny`, proven for both the empty policy and arbitrary
+    non-matching rule sets.
+  - `resolve_stable` — appending a non-matching rule cannot change a decision;
+    irrelevant rules are truly irrelevant.
+  - `resolve_deterministic` — resolution is a pure function of policy + request.
+- **Policy merge monoid** (`specs/m2/policy-merge.lean`) — layered policies
+  (team ∪ org ∪ resource) are associative with a neutral element, so policy
+  composition cannot produce surprising order-dependent decisions.
+- **12-gate verify.sh** — extended with both M2 specs, all green.
+- **README** — the permission proof is now the security-shaped anchor of the
+  "why Lean4" story alongside the self-verifying fold.
+
+Real Lean proof gotchas the gate caught during the build (evidence it works):
+1. `use` is not in core Lean (only mathlib); the gate refused a proof using it.
+   Fixed with `exists` (core). The gate does not grade on which tactic you
+   prefer — only on what typechecks and closes.
+2. `simp [resolve]` over-unfolded, turning the goal into an unreachable
+   implication form. Fixed with `unfold resolve` + targeted rewrites. The gate
+   refuses to paper over a proof that doesn't actually close.
+3. `List.any_of_mem` and `List.filter_singleton` don't exist in this Lean
+   version; the gate surfaced the unknown-identifier errors and the fixes used
+   `List.any_eq_true` + `List.mem_filter` and an explicit `have` with
+   `List.filter_cons` reasoning instead.
+
+The M2 OpenSpec (proposal/design/tasks) is complete and all tasks are ticked.
+
+## 9. Open decisions (resolve during execution, not before)
 
 1. **Lean4 version + toolchain** (`lean` toolchain via `elan`; `lake` for builds).
 2. **Extraction target for the slice** — Lean-native first (simplest), then C via `@[export]`.
