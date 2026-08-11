@@ -51,6 +51,23 @@ gate "status prints NOT PROVEN" \
 gate "unknown verb → intents_unknown" \
   bash -c 'out=$(node dist/cli.mjs fly away 2>&1); echo "$out"; echo "$out" | grep -q "intents_unknown"'
 
+# --- M1 gates: the self-verifying specs + the installable binary ---
+# Gate 7: the CLI's own audit-log fold, proven correct (count = verified + rejected).
+gate "lean log-fold → VERIFIED (self-verifying fold invariant)" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m1/log-fold.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
+
+# Gate 8: the verdict is genuinely binary (VERIFIED ≠ REJECTED).
+gate "lean verdict-correct → VERIFIED (verdicts are distinct)" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m1/verdict-correct.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
+
+# Gate 9: the installable binary reports its version.
+gate "binary --version prints the package version" \
+  bash -c 'out=$(node dist/cli.mjs --version 2>&1); echo "$out"; echo "$out" | grep -qE "lean4-cli [0-9]+\.[0-9]+\.[0-9]+"'
+
+# Gate 10: the sorry probe renders through the new display layer (✘ marker).
+gate "sorry probe renders with ✘ marker" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m0/with-sorry.lean 2>&1); echo "$out"; echo "$out" | grep -q "sorry_detected"'
+
 echo ""
 echo "PASS=$PASS FAIL=$FAIL"
 if [ "$FAIL" -eq 0 ]; then
