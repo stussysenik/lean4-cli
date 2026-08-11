@@ -1,0 +1,192 @@
+# LEAN4-CLI — Architecture & Execution Plan
+
+> A Lean4-gated CLI harness for AI-assisted coding. Extends the Valoric
+> visual-compiler platform (`~/Desktop/valoric` + `~/Desktop/valoric-typescript`)
+> with a formal-verification layer so every generative step — spec, code,
+> change, mockup — is mathematically proven within a bounded pure core, not
+> just probabilistically "looked right."
+>
+> **Thesis (falsifiable):** a bounded pure IR + Lean4 specs can make the
+> *core* of code generation deterministic (verified-or-rejected), and every
+> surface (GUI, adapters, generated apps) is a projection that inherits that
+> guarantee for free.
+
+---
+
+## 0. Substrate — what exists, what we extend
+
+We are **not** building from scratch. Valoric is a shipping visual compiler:
+
+| Layer | Where | Language | Role |
+|---|---|---|---|
+| Canonical GUI + design system | `~/Desktop/valoric` (kernel/ui/ds) | **Haxe** | The workbench, canvas, devtools |
+| Document kernel, grammar, event log | `~/Desktop/valoric/core` (Rust→WASM) | Rust | `fold/merge/validate/coalesce` — the real state |
+| Adapter/registry seam + CLI harness | `~/Desktop/valoric-typescript` (`ts/harness`, `ts/adapters`) | **TS (strict)** | `parseUtterance→Intent→dispatch→ProcessLog`; projects to 8 targets |
+| Desktop shell | `valoric-typescript/src-tauri` | Tauri | Native wrapper |
+
+**Valoric's load-bearing patterns we inherit intact:**
+- Single router `v` + **closed verb set** (board|next|log|web|app|test|lint|pin|gate).
+- **Named refusals** over exceptions (`RefusalName` closed vocab, clarifying `question`).
+- **Append-only, seq-monotonic** event + process logs; pure `fold`.
+- **Constructive modeling** — tagged unions, closed scalar vocabularies, invalid states unrepresentable.
+- **Gates as exit-code scripts** that *must* print `NOT PROVEN` and *fail* when absent.
+- **Permissions-as-policy** in `.claude/settings.json`; disk-is-memory; OpenSpec spec-first.
+- **Session loss function** `L = (tokens × attempts) / units_landed_green`.
+- Language separation: `sh` orchestrates, `Haxe` computes, `Ruby` scripts product thinking.
+
+---
+
+## 1. The Lean4 layer — honest scope (this is the load-bearing constraint)
+
+Lean4 verifies **models** of code, not TypeScript/Haxe source. There is no Lean
+semantics for TS. This is not a limitation to hide — it is the *design*.
+
+### 1.1 What Lean4 genuinely gives us
+- A **deterministic, auditable kernel**: same term → same verdict, always.
+- **Pure functional programs** verified against specs whose type *is* the spec.
+- **Code extraction**: Lean spec+proof → `@[export]` → C/OCaml → compiled binary. Proofs (`Prop`) are erased at extraction; only computable code remains.
+- **Strict verification** (Axle-style): reject `sorry`, non-whitelisted axioms, signature mismatches — because plain `lean` *accepts* fake proofs.
+
+### 1.2 The architecture that's real
+```
+┌───────────────────────────────────────────────────────────┐
+│  BOUNDED PURE CORE  ← Lean4 specs + proofs live HERE      │
+│  IR nodes · grammar · event fold · merge · coalesce       │
+│  generative steps (spec→code→change→mockup contracts)      │
+│  Every step: verified-or-rejected by Lean kernel          │
+└──────────────────────────┬────────────────────────────────┘
+                           │ projection (inherits guarantee)
+┌──────────────────────────▼────────────────────────────────┐
+│  SURFACE  ← guarded by types + tests, NOT Lean             │
+│  Haxe GUI · TS adapters · React/Flutter/Svelte/Vue emits   │
+│  Tauri shell · generated app runtimes                      │
+└───────────────────────────────────────────────────────────┘
+```
+- **Inside the boundary:** everything gets a Lean model + proof. This is where determinism is real.
+- **Outside the boundary:** types + tests (the honest answer for IO, effects, GUI).
+
+### 1.3 What we do NOT claim
+We do not claim "Lean verifies arbitrary TS." We claim: *the core is proven,
+and every surface is a type-checked projection of the proven core.* That is the
+thesis, and it is falsifiable — which makes it science, not theater.
+
+### 1.4 Integration path
+TS/Haxe CLI spawns `lean --server` (or Pantograph) as a subprocess → sends the
+Lean model → parses the binary verdict (goals solved? typechecks? `sorry`-free?).
+`@[export]` FFI for running verified code. Standard: LeanDojo/leanclient both do
+this; no native TS Lean bindings exist.
+
+---
+
+## 2. GUI — Haxe (the showcase choice)
+
+**Decision: the new verification GUI is built in Haxe.**
+
+Why this is the right call for *this* goal:
+- Haxe is Valoric's **canonical GUI language** — the GUI is a native citizen, not a port.
+- One codebase → native desktop (Heaps/Metal/WebGPU) + web + mobile = the **cross-platform showcase** that proves "you want to create such tools, valoric can handle it."
+- It *demonstrates* the thesis: a Lean4-gated core projecting to a beautiful, everywhere GUI.
+- The cost (smaller ecosystem, Lean4↔Haxe interop is greenfield) is the *point* for a research showcase — it proves the tool can handle an ambitious target, not just the easy one.
+
+The GUI's job is **both** (your "all"): a research control surface *and* a craft
+statement. It visualizes specs, proofs, verification traces, and generated
+artifacts — and it does it beautifully, on every platform.
+
+---
+
+## 3. First milestone — one thin *real* vertical slice
+
+"All" is the vision. The *first* milestone is the smallest thing that proves the
+whole thesis end-to-end. We build it, it runs, it's real — then iterate.
+
+### Milestone 0 — "Verified Pulse" (Week 1 vertical slice)
+
+A CLI pipeline that proves the Lean4 gate works on a real generative step:
+
+```
+lean spec (pure function) ──► Lean model + proof ──► verdict ──► extract/emit
+        ▲                          │                    │
+        │                          ▼                    ▼
+   human-written              sorry-free?          verified | REJECTED
+   in Lean4                   Axle-strict           (deterministic)
+```
+
+**Concrete deliverable:** `v lean <spec>` —
+1. Takes a Lean4 spec of a pure function (e.g. a list transform, a state-machine step).
+2. Spawns `lean --server`, typechecks, proves (Axle-strict: no `sorry`).
+3. On success: extracts to a target (C/OCaml/Lean-native) and prints a **verification certificate** (hash of spec+proof+verdict).
+4. On failure: prints the **exact goal that failed** — no fake success.
+5. Appends the result to the append-only process log; the gate prints `NOT PROVEN` for anything it didn't check.
+
+**Why this proves the thesis:** it's the complete loop — spec → proof → verdict → artifact — on real Lean4, with honest rejection, in the Valoric harness. Every later feature (code-gen, changes, mockups) is this same gate applied to a bigger step.
+
+---
+
+## 4. Execution phases (after Milestone 0 proves the slice)
+
+| Phase | What | Gate |
+|---|---|---|
+| **0** | Verified Pulse slice (above) | `v lean` proves a spec end-to-end |
+| **1** | Port the Valoric TS harness (`ts/harness/*`) into this repo; add `lean` verb + `LeanGate` to the closed verb set; wire the process log | existing `v` verbs still pass; `v lean` new |
+| **2** | Define the **bounded pure IR subset** in Lean4 (NodeKind, event fold, merge, coalesce — the parts that can have semantics) | Lean models typecheck; proofs for fold/merge correctness |
+| **3** | Generative step gating: spec→code and code→change must pass the Lean gate before the process log accepts them | a step that fails proof is refused (named refusal) |
+| **4** | Haxe verification GUI: spec editor, proof trace viewer, verdict dashboard, cross-platform build | builds on ≥2 platforms; visual parity gate |
+| **5** | Mockup/design-token generation gated by Lean contracts (the "every generative aspect" requirement) | token emits proven-correct |
+| **6** | Night loop + Kintsugi + full factory integration (unattended Lean-gated generation) | overnight units land green |
+
+---
+
+## 5. Discipline / factory rules (copied from Valoric, extended)
+
+- **OpenSpec spec-first.** Every change = `openspec/changes/<name>/{proposal.md,design.md,tasks.md}`.
+- **Gates print NOT PROVEN** and fail when absent. A Lean gate that accepts `sorry` is a *defect*, not a pass.
+- **Ledger Rule.** Checkbox + code in the same commit; grep before building on a tick.
+- **Loss function.** `L = (tokens × attempts) / units_landed_green` — optimize it.
+- **Disk is memory.** Nothing load-bearing in chat. This PLAN.md is the commitment.
+- **Honest boundary.** We say "proven" only for what the Lean kernel verdicted; everything else is "type-checked + tested." No claim without its evidence label.
+- **The First Question — cut or don't build (the biggest gain).** Before any generative step — spec, code, change, *or the act of writing the code itself* — the harness asks: **should this exist at all?** The largest computation gain is to cut the problem in half, or not compute it. Lean4's real job is not just "prove the code correct" but "prove the thing is *necessary*" — intention-knowing before generation. A step that cannot justify its existence is refused before a line is written. This is set-theory thinking applied to building: the optimal set of code is the smallest set closed under the spec. (This principle outranks "ship fast.")
+
+
+## 6. Auto-compact / session settings
+
+- `autoCompactWindow: 180000` (compact at ~180k of the 200k ceiling; 20k buffer).
+- Context budget: **150k soft / 200k hard.** At 150k stop opening fronts — land and hand off.
+- Token discipline: read in slices (`offset`/`limit`); filter every command output through `tail`/`head`/`grep -E`; verify cheap first (the ONE unit test for the file you touched before the cumulative gate); one intention + one targeted read per turn.
+- These match the Valoric global mandate so the harness and the agent share one discipline.
+
+---
+
+## 6. M0 result — proven (2026-08-11)
+
+`bash verify.sh` → **PASS=6 FAIL=0 / ALL GATES PASSED** on Lean 4.33.0, Node 26.
+
+The gate verifies real Lean specs end-to-end and emits a certificate:
+`VC:b0882ecf7660:VERIFIED:2026-08-11T01:51:45.571Z:all`.
+
+Behaviors proven:
+- Happy path (real proof: `length (xs++ys) = length xs + length ys`) → VERIFIED + cert.
+- `sorry` probe → REJECTED by strict precheck *before* the kernel (Axle-style strictness).
+- False theorem → REJECTED by kernel with the exact failing tactic (honesty — no fake success).
+- Determinism — verdict + spec hash stable across runs (timestamp intentionally unique).
+- `status` prints the NOT_PROVEN list; unknown verbs → named refusal.
+
+Real bugs the gate caught during the build (evidence it works, not defects):
+1. `dispatchLean` returned the `append()` result (`kind:'appended'`) instead of the
+   dispatched result — the gate surfaced it as `undefined` output. Fixed.
+2. The first happy-path proof was incomplete (`simp` doesn't close Nat associativity);
+   the gate refused it with "unsolved goals" until the proof was made real. The gate
+   does not grade on effort.
+
+Infrastructure decided: esbuild bundles the TS CLI (Node's native `.js`→`.ts` import
+mapping doesn't apply; vitest 3.2.7 had config-discovery friction under Node 26).
+`npm run build` → `dist/cli.mjs`; `npm run lean <spec>` runs it.
+
+## 7. Open decisions (resolve during execution, not before)
+
+1. **Lean4 version + toolchain** (`lean` toolchain via `elan`; `lake` for builds).
+2. **Extraction target for the slice** — Lean-native first (simplest), then C via `@[export]`.
+3. **Pantograph vs `lean --server`** — default to `lean --server` (simpler), reach for Pantograph if we need proof search.
+4. **Haxe GUI framework** — Heaps (mature, Metal/WebGPU) vs Kha; decide in Phase 4.
+5. **Repo relationship to valoric** — fork vs submodule vs clean room with copied patterns; Milestone 0 is clean-room to prove the Lean layer independently, then reconcile.
+
+Resolve #1–3 before writing a line of Lean. Resolve #4–5 when their phase arrives — not before.
