@@ -79,6 +79,19 @@ gate "lean permissions → VERIFIED (deny-overrides + closed-by-default + stabil
 gate "lean policy-merge → VERIFIED (merge is a monoid)" \
   bash -c 'out=$(node dist/cli.mjs lean specs/m2/policy-merge.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
 
+# --- M3 gates: the CLI proves itself correct ---
+# Gate 13: the command router — closed verb set, arity enforcement, deterministic
+# dispatch. The parser that drives `lean4-cli <verb>` is itself proven to never
+# invent a verb outside the vocabulary and to always honor the arity contract.
+gate "lean router → VERIFIED (closed verb set + arity + determinism)" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m3/router.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
+
+# Gate 14: the append-only monotonic process log — seq advances by exactly one,
+# entries are never lost, and the audit fold is exact (count = verified +
+# rejected). The transcript the CLI writes is mechanically append-only.
+gate "lean process-log → VERIFIED (monotonic seq + append-only + fold invariant)" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m3/process-log.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
+
 echo ""
 echo "PASS=$PASS FAIL=$FAIL"
 if [ "$FAIL" -eq 0 ]; then

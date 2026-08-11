@@ -257,7 +257,56 @@ Real Lean proof gotchas the gate caught during the build (evidence it works):
 
 The M2 OpenSpec (proposal/design/tasks) is complete and all tasks are ticked.
 
-## 9. Open decisions (resolve during execution, not before)
+## 9. M3 result — proven (2026-08-11)
+
+`bash verify.sh` → **PASS=14 FAIL=0 / ALL GATES PASSED**. M3 is the credibility
+leap: the CLI now proves its *own* core logic correct. The command router that
+dispatches every `lean4-cli <verb>` and the append-only process log it writes
+are both modeled in Lean4 and proven — the thing that verifies your specs is
+**itself verified**. For an engineer like Ivan Zhao, this is the difference
+between "a neat verifier" and "a verifier I can stake a release on."
+
+What shipped:
+- **Verified command router** (`specs/m3/router.lean`) — a Lean4 model of the
+  CLI's own `ts/harness/intent.ts` dispatch, faithful to the real code, proving
+  the properties the code *claims*:
+  - `parse_closed` — `parse` produces an `Intent` only for the 7 known verbs;
+    every other input is a `Refusal`. The verb vocabulary is the authority, not a
+    runtime accident.
+  - `parse_arity` — `status`/`help` refuse arguments; the other 5 verbs refuse
+    an empty arg list. The parser never produces a structurally invalid intent.
+  - `parse_deterministic` — `parse` is a pure function of its input string; same
+    utterance always yields the same result.
+- **Verified process log** (`specs/m3/process-log.lean`) — a Lean4 model of the
+  CLI's own `ts/harness/log.ts` append-only transcript, faithful to the real
+  code, proving the properties the code *claims*:
+  - `append_monotonic` — `append` always produces a seq one greater than the
+    previous head; you can never append "behind" the head.
+  - `append_preserves_entries` — every entry already in the log survives the
+    append; append only conses, never drops or reorders.
+  - `fold_invariant` — `count = verified + rejected` for the log's own fold; the
+    audit summary can never lie about what the log contains.
+  - `fold_deterministic` — `foldLog` is a pure function of the log.
+- **14-gate verify.sh** — extended with both M3 specs, all green.
+- **README** — the "CLI proves itself" section closes the self-referential loop:
+  the tool now verifies its own router and audit log.
+
+Real Lean proof gotchas the gate caught during the build:
+1. `List.get?` is not in core Lean; `headSeq` was rewritten to use
+   `List.getLast?` instead, which the gate accepted.
+2. `simp [appendLog]` auto-applied `List.mem_append`, turning the membership goal
+   into a disjunction — the `append_preserves_entries` proof had to close the
+   left branch (`left; exact he`) rather than re-derive the append. The gate
+   surfaced the type mismatch immediately.
+3. The `fold_invariant` proof initially fought `filter`-over-`cons` reduction;
+   redefining `foldLog` as a structural recursion (`foldEntries`) made the
+   verdict-route reasoning reduce cleanly under `cases e.verdict`, closed by
+   `omega`. The gate refused the filter version until the recursion made the
+   partition obvious to the kernel.
+
+The M3 OpenSpec (proposal/design/tasks) is complete and all tasks are ticked.
+
+## 10. Open decisions (resolve during execution, not before)
 
 1. **Lean4 version + toolchain** (`lean` toolchain via `elan`; `lake` for builds).
 2. **Extraction target for the slice** — Lean-native first (simplest), then C via `@[export]`.

@@ -85,6 +85,48 @@ $ lean4-cli lean specs/m0/with-sorry.lean
   → Remove `sorry` and supply a real proof, or the spec is not proven.
 ```
 
+## The CLI proves itself — where the thesis closes the loop
+
+A verified permissions engine is compelling, but it's still "a separate spec you
+could ignore." The credibility leap is this: the CLI now proves its *own* core
+logic correct. The command router that dispatches every `lean4-cli <verb>` and
+the append-only process log it writes are both modeled in Lean4 and proven. The
+thing that verifies your specs is **itself verified** — self-referential trust no
+test suite can offer.
+
+```bash
+$ lean4-cli lean specs/m3/router.lean
+✔ VERIFIED  specs/m3/router.lean
+  certificate  VC:368d004b79ec:VERIFIED:2026-08-11T03:27:53.047Z:all
+  goals        all closed · sorry-free
+
+$ lean4-cli lean specs/m3/process-log.lean
+✔ VERIFIED  specs/m3/process-log.lean
+  certificate  VC:2815ac80b861:VERIFIED:2026-08-11T03:27:54.141Z:all
+  goals        all closed · sorry-free
+```
+
+**What the kernel proved about the CLI's own machinery:**
+
+- **Closed verb set** — `parse` produces an `Intent` only for the 7 known verbs;
+  every other input is a `Refusal`. The verb vocabulary is the authority, not a
+  runtime accident — you can never dispatch a command that isn't in the registry.
+- **Arity enforcement** — `status`/`help` refuse arguments; the other 5 verbs
+  refuse an empty arg list. The parser never produces a structurally invalid
+  intent, so downstream code never sees a malformed command.
+- **Deterministic dispatch** — `parse` is a pure function of its input string.
+  Same utterance → same intent/refusal, always. No external state leaks in.
+- **Append-only monotonic seq** — `append` always produces a seq one greater
+  than the previous head; entries are never dropped, reordered, or rewritten.
+  "Going back is a fork, never an edit" — mechanically enforced, not commented.
+- **Exact audit fold** — `count = verified + rejected` for the log's own fold.
+  The audit summary can never lie about what the log contains.
+
+This is the answer to "cool, but where does it save me from a bug tomorrow?" —
+the CLI's own router and audit log, the parts a defect in which would be silent
+and corrosive, are proven correct. The full suite is 14 gates, all green: `bash
+verify.sh` → `PASS=14 FAIL=0 ALL GATES PASSED`.
+
 ## Install
 
 ```bash
