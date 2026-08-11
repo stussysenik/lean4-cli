@@ -1,0 +1,37 @@
+{
+  "branches": ["main"],
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    [
+      "@semantic-release/changelog",
+      {
+        "changelogFile": "CHANGELOG.md",
+        "changelogTitle": "# lean4-cli changelog\n\nA Lean4-gated CLI for deterministic AI-assisted coding. Every release is versioned by conventional commits; every spec is verified by the Lean kernel."
+      }
+    ],
+    "@semantic-release/npm",
+    "@semantic-release/github",
+    [
+      "@semantic-release/git",
+      {
+        "assets": ["CHANGELOG.md", "package.json", "package-lock.json"],
+        "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
+      }
+    ]
+  ],
+  "preset": "conventionalcommits",
+  "presetConfig": {
+    "types": [
+      { "type": "feat", "section": "Features" },
+      { "type": "fix", "section": "Bug Fixes" },
+      { "type": "perf", "section": "Performance Improvements" },
+      { "type": "docs", "section": "Documentation" },
+      { "type": "spec", "section": "Verified Specs", "hidden": false },
+      { "type": "chore", "hidden": true },
+      { "type": "refactor", "hidden": true },
+      { "type": "test", "hidden": true },
+      { "type": "ci", "hidden": true }
+    ]
+  }
+}
