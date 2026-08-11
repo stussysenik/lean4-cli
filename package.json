@@ -1,7 +1,7 @@
 {
   "name": "lean4-cli",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "A Lean4-gated CLI harness for deterministic AI-assisted coding. Verifies specs with a binary verdict — and proves its own audit logic correct.",
   "bin": {

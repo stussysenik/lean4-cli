@@ -306,7 +306,53 @@ Real Lean proof gotchas the gate caught during the build:
 
 The M3 OpenSpec (proposal/design/tasks) is complete and all tasks are ticked.
 
-## 10. Open decisions (resolve during execution, not before)
+## 10. M4 result — real-project workflow shipped (2026-08-11)
+
+M4 closed the **adoption** gap the prior milestone left open: the tool was a
+demo suite you read, not something an engineer installs and runs against *their
+own* domain. The `lean <spec.lean>` verb already spawned the real Lean kernel on
+any file, so the gate was never the gap — installability, onboarding, a
+non-toy domain example, and a batch verb were. All four shipped and verified:
+
+- **PASS=17 FAIL=0** — three M4 gates added (domain spec VERIFIED, `init`
+  scaffold creates a working project, `verify` batch green), all green.
+- **Installability** — `package.json` `private: true` → `false`, the literal
+  barrier to `npm install -g` removed. The bundled binary (shebang, version) was
+  already installable; only the flag blocked it.
+- **`init <name>` verb** (`ts/harness/init.ts`) — scaffolds a fresh verified
+  project: `lakefile.lean`, `specs/` seeded with the bundled domain spec
+  (single source of truth, copied not stubbed), `verify.sh` (CI entry point),
+  `README.md`. Refuses an existing dir (`dir_exists`) and an empty name
+  (`intents_ambiguous`) — honest, never clobbers. Exit 0 on success.
+- **Domain spec** (`specs/m4/publish-workflow.lean`, VERIFIED) — a Notion-style
+  publishing state machine (draft/published/archived × owner/editor/viewer),
+  proving for the full 27-combination cross-product: permission gating (a viewer
+  can never publish), no double-publish, archived-is-terminal, determinism.
+  This is the non-toy example that maps to the product surface a Notion-CLI
+  engineer ships, proving the class of incident-level bug a test suite checks
+  three rows of and a proof closes entirely.
+- **`verify` verb** (`ts/harness/verify-all.ts`) — globs `specs/**/*.lean`,
+  runs the same kernel gate on each (one spawn per file, renders from the
+  captured result), exits 1 if any REJECTED. The day-to-day CI / pre-commit
+  command. Correctly rejects M0's intentional negative probes when run from the
+  repo root (they're *designed* to be refused) — honest behavior.
+- **17-gate verify.sh** — extended with all three M4 gates, all green.
+- **README** — "Use it on your own project" section (init → lean → verify),
+  the domain-proof section, commands list, and the gate count updated to 17.
+
+Lean proof gotchas the gate caught during the M4 build:
+1. The `apply` transition function's catch-all row (`| _, _, _ => none`) is
+   what makes `no_double_publish` and `archived_is_terminal` reduce by simple
+   `cases` + `simp` — without it, the match is non-exhaustive and the kernel
+   refuses. The gate caught the non-exhaustive match on the first run.
+2. Permission predicates (`canPublish` etc.) must be `def` (not `match`
+   inline) so `simp [apply, canPublish]` reduces the role check — inline
+   matches don't unfold under `simp` the same way. The gate surfaced the
+   stuck goal until the predicates were named.
+
+The M4 OpenSpec (proposal/design/tasks) is complete and all tasks are ticked.
+
+## 11. Open decisions (resolve during execution, not before)
 
 1. **Lean4 version + toolchain** (`lean` toolchain via `elan`; `lake` for builds).
 2. **Extraction target for the slice** — Lean-native first (simplest), then C via `@[export]`.

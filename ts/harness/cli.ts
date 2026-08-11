@@ -53,6 +53,8 @@ function main(argv: string[]): number {
     return 1;
   }
 
+  // init / verify return their own result shapes — print the summary, exit by
+  // their code. The `dispatched` verbs share the same shape, so this covers all.
   console.log(result.summary);
   return result.exitCode;
 }

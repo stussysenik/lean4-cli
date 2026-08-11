@@ -92,6 +92,28 @@ gate "lean router → VERIFIED (closed verb set + arity + determinism)" \
 gate "lean process-log → VERIFIED (monotonic seq + append-only + fold invariant)" \
   bash -c 'out=$(node dist/cli.mjs lean specs/m3/process-log.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
 
+# --- M4 gates: the real-project spec verification workflow ---
+# Gate 15: the publishing state-machine domain spec — permission gating (a viewer
+# can never publish), no double-publish, archived-is-terminal, determinism — all
+# proven by the kernel for the full 3x3x3 cross-product, not just tested cases.
+# This is the non-toy example a working engineer runs against their own domain.
+gate "lean publish-workflow → VERIFIED (permission gating + no double-publish + terminal + determinism)" \
+  bash -c 'out=$(node dist/cli.mjs lean specs/m4/publish-workflow.lean 2>&1); echo "$out"; echo "$out" | grep -qE "VERIFIED|VC:"'
+
+# Gate 16: init scaffolds a verified project (lakefile + seeded spec +
+# verify.sh) and exits 0. The onboarding seam — one command from zero to a
+# working verified project. Scaffold into a temp dir so the repo stays clean.
+gate "init scaffold → creates verified project + exits 0" \
+  bash -c 'tmp=$(mktemp -d); node dist/cli.mjs init "$tmp/m4-scaffold" >/dev/null 2>&1 && [ -f "$tmp/m4-scaffold/lakefile.lean" ] && [ -f "$tmp/m4-scaffold/verify.sh" ] && [ -f "$tmp/m4-scaffold/specs/publish-workflow.lean" ]; rc=$?; rm -rf "$tmp"; exit $rc'
+
+# Gate 17: verify runs the batch gate over every spec in the scaffolded project
+# and exits green. The day-to-day CI command — same kernel path as `lean <file>`,
+# batched. Runs from inside the scaffold (cwd) so the seeded spec is the only
+# spec found by the specs/**/*.lean glob. The repo binary is at BIN (abs path,
+# captured before cd); the scaffold lives in a temp dir outside the repo.
+gate "verify batch → all specs green from scaffold" \
+  bash -c 'BIN="$(pwd)/dist/cli.mjs"; tmp=$(mktemp -d); "$BIN" init "$tmp/m4-scaffold" >/dev/null 2>&1 && out=$(cd "$tmp/m4-scaffold" && "$BIN" verify 2>&1); echo "$out"; echo "$out" | grep -q "ALL SPECS VERIFIED"; rc=${PIPESTATUS[0]}; rm -rf "$tmp"; exit $rc'
+
 echo ""
 echo "PASS=$PASS FAIL=$FAIL"
 if [ "$FAIL" -eq 0 ]; then

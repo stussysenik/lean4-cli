@@ -7,6 +7,8 @@ import { type ProcessLog, type Verdict, append } from './log.js';
 import { refusal, type Refusal } from './refusals.js';
 import { runLeanGate, formatCertificate, NOT_PROVEN, type GateSuccess } from './lean-gate.js';
 import { renderVerified, renderRefused } from './render.js';
+import { dispatchInit, type ScaffoldOk } from './init.js';
+import { dispatchVerify, type VerifyOutcome } from './verify-all.js';
 
 export interface Dispatched {
   readonly kind: 'dispatched';
@@ -14,7 +16,9 @@ export interface Dispatched {
   readonly exitCode: number;
   readonly log: ProcessLog;
 }
-export type DispatchResult = Dispatched | Refusal;
+// Every verb path returns one of these. `init`/`verify` have their own result
+// shapes (scaffold summary / batch outcome); the rest are dispatched | refused.
+export type DispatchResult = Dispatched | Refusal | ScaffoldOk | VerifyOutcome;
 
 // Mutable ref to the session process log. One log per CLI invocation (disk is
 // memory — a real factory persists this; the slice keeps it in-session).
@@ -27,6 +31,12 @@ export function dispatchIntent(session: Session, intent: Intent, _mode: ModeProf
     case 'lean':
       return dispatchLean(session, intent.args[0]!);
 
+    case 'init':
+      return dispatchInit(intent.args[0]!);
+
+    case 'verify':
+      return dispatchVerify();
+
     case 'status':
       return dispatchStatus(session);
 
@@ -35,14 +45,13 @@ export function dispatchIntent(session: Session, intent: Intent, _mode: ModeProf
 
     // These verbs belong to the broader Valoric harness. In this slice they are
     // refused by name — follow-on deltas, not built in M0. Honest, not silent.
-    case 'verify':
     case 'deliver':
     case 'review':
     case 'promote':
       return refusal(
         'intents_ambiguous',
         `${intent.verb} is not built in this slice.`,
-        `Available now: lean, status, help. \`${intent.verb}\` arrives in a later phase.`,
+        `Available now: lean, init, verify, status, help. \`${intent.verb}\` arrives in a later phase.`,
       );
   }
 }
@@ -103,11 +112,14 @@ function dispatchHelp(): DispatchResult {
     'lean4-cli — a Lean4-gated harness',
     '',
     'Usage: v <verb> [args]',
-    '  lean <spec.lean>   verify a Lean4 spec (strict: no sorry/axiom)',
+    '  lean <spec.lean>   verify one Lean4 spec -> VERIFIED or REJECTED + certificate',
+    '  verify             verify ALL specs in specs/ (the CI / pre-commit command)',
+    '  init <name>        scaffold a fresh verified project (lakefile + seeded spec)',
     '  status             session log + what the gate does NOT prove',
     '  help               this message',
     '',
     'Gates are honest: they print NOT PROVEN and the kernel is the judge.',
+    'Start a project:  lean4-cli init my-project',
   ].join('\n');
   return { kind: 'dispatched', summary, exitCode: 0, log: { entries: [] } };
 }

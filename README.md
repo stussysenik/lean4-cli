@@ -85,6 +85,46 @@ $ lean4-cli lean specs/m0/with-sorry.lean
   → Remove `sorry` and supply a real proof, or the spec is not proven.
 ```
 
+## The domain proof — where Lean4 earns its keep on *your* logic
+
+A permissions engine and a self-verifying CLI are compelling, but they're still
+"someone else's spec." The real test is a *user-domain* invariant — the kind of
+logic a working engineer (the Notion CLI's Ivan Zhao) ships, where a defect is
+a **user-visible incident**, not a crash: a page published by a viewer, a
+double-publish that fires side effects twice, an archived page that silently
+un-archives. A test suite checks the happy path and a couple of sad paths. A
+proof closes the **full cross-product** — every role × every action × every
+state.
+
+The seeded spec models a Notion-style publishing state machine: pages move
+through `draft → published → archived`, gated by role permissions
+(`owner`/`editor`/`viewer`):
+
+```bash
+$ lean4-cli lean specs/m4/publish-workflow.lean
+✔ VERIFIED  specs/m4/publish-workflow.lean
+  certificate  VC:e4f9faf587d4:VERIFIED:2026-08-11T03:50:51.940Z:all
+  goals        all closed · sorry-free
+```
+
+**What the kernel proved** (for all 27 combinations — 3 roles × 3 actions × 3
+states — not the three rows a test remembers):
+
+- **Permission gating** — a `viewer` can never `publish`, in any state. A defect
+  here is an unauthorized publish — a data-integrity hole a test checks one
+  role/state combo of and misses the rest. The proof closes the whole matrix.
+- **No double-publish** — `publish` on a `published` page is refused, for every
+  role. Re-publish is not a silent no-op; it is a refusal. Prevents the
+  duplicate-side-effect bug that tests rarely catch.
+- **Terminal state** — no action out of `archived` succeeds. Once archived, a
+  page stays archived, for every role and every action.
+- **Determinism** — same `(role, action, state)` → same result, always. No
+  clock, no randomness, no external state leaks in.
+
+Run it on your own project: `lean4-cli init my-project && cd my-project &&
+lean4-cli verify`. That's the difference between "a verified demo" and "a tool
+I stake a release on."
+
 ## The CLI proves itself — where the thesis closes the loop
 
 A verified permissions engine is compelling, but it's still "a separate spec you
@@ -124,8 +164,8 @@ $ lean4-cli lean specs/m3/process-log.lean
 
 This is the answer to "cool, but where does it save me from a bug tomorrow?" —
 the CLI's own router and audit log, the parts a defect in which would be silent
-and corrosive, are proven correct. The full suite is 14 gates, all green: `bash
-verify.sh` → `PASS=14 FAIL=0 ALL GATES PASSED`.
+and corrosive, are proven correct. The full suite is 17 gates, all green: `bash
+verify.sh` → `PASS=17 FAIL=0 ALL GATES PASSED`.
 
 ## Install
 
@@ -133,10 +173,28 @@ verify.sh` → `PASS=14 FAIL=0 ALL GATES PASSED`.
 npm install -g lean4-cli     # requires Node >= 22 and a Lean 4 toolchain (elan)
 ```
 
-## Use
+## Use it on your own project
 
 ```bash
-lean4-cli lean <spec.lean>   # verify a Lean4 spec → VERIFIED or REJECTED + certificate
+lean4-cli init my-project    # scaffold a verified project (lakefile + seeded spec + verify.sh)
+cd my-project
+lean4-cli lean specs/publish-workflow.lean   # the seeded domain spec proves itself → VERIFIED
+lean4-cli verify                                # run ALL specs → the CI / pre-commit command
+```
+
+`init` creates a fresh directory with a Lean project root, a seeded spec that
+proves a real domain invariant on day one (not a stub), and a `verify.sh` you
+wire to CI. Then you add your own specs to `specs/` and run `lean4-cli verify`
+to check the whole project. One command from zero to a working verified
+project — the tool is now something you install and run against *your* domain,
+not a demo suite you read.
+
+## Commands
+
+```bash
+lean4-cli lean <spec.lean>   # verify one Lean4 spec → VERIFIED or REJECTED + certificate
+lean4-cli verify             # verify ALL specs in specs/ (the CI / pre-commit command)
+lean4-cli init <name>        # scaffold a fresh verified project
 lean4-cli status             # session log + what the gate does NOT prove (honest boundary)
 lean4-cli --version
 lean4-cli help

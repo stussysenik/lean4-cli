@@ -9,7 +9,9 @@ export type RefusalName =
   | 'sorry_detected'
   | 'lean_rejected'
   | 'log_readonly'
-  | 'mode_unknown';
+  | 'mode_unknown'
+  | 'dir_exists'
+  | 'scaffold_failed';
 
 export interface Refusal {
   readonly kind: 'refused';

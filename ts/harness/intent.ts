@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 
 // Closed verb set. Adding a verb is a registry decision (Valoric discipline).
 // `lean` is the new verb this harness introduces.
-export type Verb = 'verify' | 'deliver' | 'review' | 'promote' | 'status' | 'help' | 'lean';
+export type Verb = 'verify' | 'deliver' | 'review' | 'promote' | 'status' | 'help' | 'lean' | 'init';
 
 export interface Intent {
   readonly kind: 'intent';
@@ -17,11 +17,13 @@ export interface Intent {
 
 export type ParseResult = Intent | ReturnType<typeof refusal>;
 
-const VERBS: readonly Verb[] = ['verify', 'deliver', 'review', 'promote', 'status', 'help', 'lean'];
+const VERBS: readonly Verb[] = ['verify', 'deliver', 'review', 'promote', 'status', 'help', 'lean', 'init'];
 
-// status & help take no args; everything else takes one or more.
+// status, help & verify take no args; everything else takes one or more.
+// `verify` checks the current project's specs (no target arg); `init` needs a
+// project name, so it is one-or-more.
 function arityFor(verb: Verb): 'zero' | 'one-or-more' {
-  return verb === 'status' || verb === 'help' ? 'zero' : 'one-or-more';
+  return verb === 'status' || verb === 'help' || verb === 'verify' ? 'zero' : 'one-or-more';
 }
 
 export function parseUtterance(utterance: string): ParseResult {
@@ -32,7 +34,7 @@ export function parseUtterance(utterance: string): ParseResult {
     return refusal(
       'intents_unknown',
       'Empty utterance.',
-      'What do you want to do? Try `lean <spec.lean>`, `status`, or `help`.',
+      'What do you want to do? Try `lean <spec.lean>`, `init <name>`, `verify`, `status`, or `help`.',
     );
   }
 
